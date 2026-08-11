@@ -113,27 +113,50 @@ d:\work\code\1\skills\
 | `writing-great-skills` | 用户 | 编写高质量技能的参考手册（词汇 + 原则） |
 | `grilling` | 模型 | grill-me / grill-with-docs 背后的可复用访谈循环 |
 
-#### misc/（4 个，仅在 README 中列出）
+#### misc/（4 个，全部 model-invoked，仅在 README 中列出）
 
-| 技能 | 说明 |
-|------|------|
-| `git-guardrails-claude-code` | 设置 Claude Code hooks 阻止危险 git 命令 |
-| `migrate-to-shoehorn` | 将测试文件从 `as` 类型断言迁移到 shoehorn |
-| `scaffold-exercises` | 创建练习目录结构（章节/问题/解答/解释） |
-| `setup-pre-commit` | 设置 Husky pre-commit hooks（lint-staged + Prettier + 类型检查 + 测试） |
+> **注**：misc/README.md **未按** User-invoked / Model-invoked 分组（违反 CLAUDE.md 的规则），因为 4 个技能全部是 model-invoked（无 `disable-model-invocation`）。
+
+| 技能 | 调用方式 | 辅助文件 | 说明 |
+|------|---------|---------|------|
+| `git-guardrails-claude-code` | 模型 | `scripts/block-dangerous-git.sh` | 设置 Claude Code PreToolUse hook 阻止危险 git 命令（push/reset --hard/clean -f/branch -D 等），支持项目级或全局安装 |
+| `migrate-to-shoehorn` | 模型 | — | 将测试文件从 `as` 类型断言迁移到 `@total-typescript/shoehorn`（`fromPartial` / `fromAny` / `fromExact`） |
+| `scaffold-exercises` | 模型 | — | 创建练习目录结构（`XX-section/XX.YY-exercise/{problem,solution,explainer}`），配合 `pnpm ai-hero-cli internal lint` 验证 |
+| `setup-pre-commit` | 模型 | — | 设置 Husky v9+ pre-commit hooks（lint-staged + Prettier + typecheck + test），自动检测包管理器 |
 
 #### in-progress/（5 个，未发布）
 
-`decision-mapping`、`review`（双轴代码审查：Standards + Spec，并行子代理）、`writing-beats`、`writing-fragments`、`writing-shape`
+| 技能 | 调用方式 | 说明 |
+|------|---------|------|
+| `decision-mapping` | 用户 | wayfinder 的前身。将松散想法变为调查工单的顺序地图（Markdown 文件，非 Issue 跟踪器）。三种工单类型：Research / Prototype / Discuss |
+| `review` | 模型 | code-review 的前身。双轴并行审查：Standards（代码规范）+ Spec（规格符合度） |
+| `writing-beats` | 模型 | 选择你自己的冒险式写作：逐拍写下文章，每次提供 2-3 个下一步方向供选择 |
+| `writing-fragments` | 模型 | 盘问式挖掘写作碎片（声明/片段/锐利句子/半成品想法），追加到单一文档作为未来文章的原料 |
+| `writing-shape` | 模型 | 将原料文档逐段塑形为文章，每一步争论格式选择（散文 vs 列表 vs 表格 vs 引用 vs callout） |
 
-#### personal/（2 个）/ deprecated/（4 个）
+> **写作技能管线**：`writing-fragments`（挖掘原料）→ `writing-shape` 或 `writing-beats`（将原料组织成文章）。
 
-- **personal/**：`edit-article`、`obsidian-vault`
-- **deprecated/**：`design-an-interface`、`qa`、`request-refactor-plan`、`ubiquitous-language`
+#### personal/（2 个，未发布）
+
+| 技能 | 调用方式 | 说明 |
+|------|---------|------|
+| `edit-article` | 用户 | 文章编辑改善：按标题分节 → DAG 依赖排序 → 逐节重写（每段 ≤240 字符） |
+| `obsidian-vault` | 模型 | Obsidian 笔记管理（搜索/创建/链接），硬编码到 `/mnt/d/Obsidian Vault/AI Research/`，使用 `[[wikilinks]]` 和索引笔记 |
+
+#### deprecated/（4 个）
+
+| 技能 | 说明 | 被什么取代 |
+|------|------|------------|
+| `design-an-interface` | 并行子代理生成多个接口设计方案 | `codebase-design` 的 DESIGN-IT-TWICE.md |
+| `qa` | 交互式 QA 会话，用户报告 bug，代理提交 GitHub Issue | 无直接继任者 |
+| `request-refactor-plan` | 通过访谈创建详细重构计划并提交为 GitHub Issue | 无直接继任者 |
+| `ubiquitous-language` | 从对话中提取 DDD 风格的通用语言词汇表 | `domain-modeling` |
+
+> **演化关系**：deprecated 中的技能并非简单删除，而是其核心思想被拆解并融入了更通用的新技能。
 
 ### 3.3 Qoder 插件版本的差异
 
-`mattpocock-skills/skills/` 包含 **22 个技能**，与原始库的差异：
+`mattpocock-skills/skills/` 包含 **22 个技能**（13 个 user-invoked + 9 个 model-invoked），与原始库的差异：
 
 | 差异类型 | 技能 | 说明 |
 |---------|------|------|
@@ -143,20 +166,31 @@ d:\work\code\1\skills\
 | **重命名** | `to-spec` | 原始库中的 `to-prd`，术语统一为 "spec" |
 | **重命名** | `to-tickets` | 原始库中的 `to-issues`，术语统一为 "ticket" |
 | **Qoder 包含** | `implement`、`resolving-merge-conflicts` | 原始库中存在但未正式发布 |
+| **调用方式变更** | `prototype` | 原始库中为 user-invoked（`disable-model-invocation: true`），Qoder 版改为 model-invoked |
+
+Qoder 版的 [README.md](mattpocock-skills/README.md) 还记录了**适配说明**：
+- 子代理引用（如 `subagent_type=Explore`）需映射到 Qoder 的等效能力
+- 跨技能 `/skill-name` 引用保持不变
+- 源仓库的 `agents/openai.yaml`（Codex UI 元数据）、`.claude-plugin/`、`docs/`、`.changeset/`、`.github/`、`scripts/` 以及非 promoted 技能目录均**未包含**在 Qoder 插件中
 
 Qoder 版还使用了**不同的 frontmatter 格式**：
 
 ```yaml
-# 原始版
+# 原始版（Claude Code）
 disable-model-invocation: true   # 用户调用
+# 或省略该字段                      # 模型调用
 
 # Qoder 版
 user-invocable: true              # 用户调用
+user-invocable: false             # 模型调用
 version: 1.2.0                    # 技能版本号
 description_zh: "中文描述"         # 中文翻译
 ```
 
-> **注**：`misc/` 下的 4 个技能虽在 README 中列出，但**未出现在** `.claude-plugin/plugin.json` 中。CLAUDE.md 的规则说 misc 应与 engineering/productivity 一样出现在 plugin.json 中，但实际尚未同步——这是一处待修正的不一致。
+**两处仓库一致性问题**：
+
+1. `misc/` 下的 4 个技能虽在 README 中列出，但**未出现在** `.claude-plugin/plugin.json` 中。CLAUDE.md 规则说 misc 应与 engineering/productivity 一样出现在 plugin.json，但实际尚未同步。
+2. Qoder README 记录的源版本为 `1.1.0 (package.json)`，但实际 `package.json` 版本为 `1.0.1`——可能源仓库已更新但本克隆未同步。
 
 ### 3.4 其他 frontmatter 字段
 
@@ -586,6 +620,7 @@ ask-matt（路由器 — 指向所有用户调用技能）
 | `setup-matt-pocock-skills` | `issue-tracker-local.md` | 本地 Markdown 种子模板 |
 | `setup-matt-pocock-skills` | `triage-labels.md` | 标签映射种子模板 |
 | `setup-matt-pocock-skills` | `domain.md` | 领域文档布局种子模板 |
+| `git-guardrails-claude-code` | `scripts/block-dangerous-git.sh` | 拦截危险 git 命令的 bash 脚本（PreToolUse hook） |
 
 ---
 
