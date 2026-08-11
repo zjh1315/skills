@@ -156,6 +156,16 @@ version: 1.2.0                    # 技能版本号
 description_zh: "中文描述"         # 中文翻译
 ```
 
+> **注**：`misc/` 下的 4 个技能虽在 README 中列出，但**未出现在** `.claude-plugin/plugin.json` 中。CLAUDE.md 的规则说 misc 应与 engineering/productivity 一样出现在 plugin.json 中，但实际尚未同步——这是一处待修正的不一致。
+
+### 3.4 其他 frontmatter 字段
+
+除 `disable-model-invocation` 外，部分技能还使用：
+
+| 字段 | 用途 | 使用者 |
+|------|------|--------|
+| `argument-hint` | 在 slash command 后显示参数提示 | `handoff`（"What will the next session be used for?"）、`teach`（"What would you like to learn about?"） |
+
 ## 四、核心架构模式（深度分析）
 
 ### 4.1 三层分层架构
@@ -215,7 +225,18 @@ description_zh: "中文描述"         # 中文翻译
 - 共享的参考文档**内聚在拥有它的技能内部**；其他技能通过调用该技能获取能力
 - 辅助文件（如 `AGENT-BRIEF.md`、`CONTEXT-FORMAT.md`）通过技能内部的相对链接引用，属于该技能的私有资源
 
-### 4.3 领域模型的三层维护机制
+### 4.3 架构决策记录（ADR）：硬依赖 vs 软依赖
+
+项目自身的 ADR（[docs/adr/0001-explicit-setup-pointer-only-for-hard-dependencies.md](docs/adr/0001-explicit-setup-pointer-only-for-hard-dependencies.md)）将技能与 `/setup-matt-pocock-skills` 配置的关系分为两类：
+
+| 类型 | 技能 | 行为 |
+|------|------|------|
+| **硬依赖** | `to-issues`、`to-prd`、`triage` | 无配置时输出**错误**（不是模糊）；包含显式提示 `"should have been provided to you — run /setup-matt-pocock-skills if not"` |
+| **软依赖** | `diagnosing-bugs`、`tdd`、`improve-codebase-architecture` | 无配置时仍可工作，输出仅**不够锐利**；以模糊散文引用 `"the project's domain glossary"` |
+
+这条决策避免了在软依赖技能中 cargo-cult 式地添加 setup 指针，保持它们 token 轻量。
+
+### 4.4 领域模型的三层维护机制
 
 领域模型是项目中最精妙的设计，通过三层机制维护：
 
@@ -280,12 +301,15 @@ ADR 的三个门槛：**① 难以逆转** + **② 缺乏上下文会令人惊�
 
 #### 配置层：`/setup-matt-pocock-skills` 的桥梁作用
 
-一次性配置，将以下信息写入 `docs/agents/` 目录：
-- `docs/agents/issue-tracker.md` — Issue 跟踪器类型和工作流
-- `docs/agents/triage-labels.md` — 五个规范角色的实际标签映射
-- `docs/agents/domain.md` — 领域文档布局（单上下文 vs 多上下文）
+一次性配置，将以下信息写入 `docs/agents/` 目录（从技能内置的 5 个种子模板复制）：
 
-同时在 `CLAUDE.md` 中注入 `## Agent skills` 引用块，让所有后续技能都知道去哪里找配置。
+| 输出文件 | 种子模板 | 说明 |
+|---------|---------|------|
+| `docs/agents/issue-tracker.md` | `issue-tracker-github.md` / `issue-tracker-gitlab.md` / `issue-tracker-local.md` | Issue 跟踪器类型 + CLI 命令参考（如 `gh issue create`）+ PR 是否为请求面 |
+| `docs/agents/triage-labels.md` | `triage-labels.md` | 五个规范角色 → 实际标签字符串的映射表 |
+| `docs/agents/domain.md` | `domain.md` | 领域文档布局 + 消费规则（何时读 CONTEXT.md、何时检查 ADR 冲突） |
+
+同时在 `CLAUDE.md`/`AGENTS.md` 中注入 `## Agent skills` 引用块，让所有后续技能都知道去哪里找配置。
 
 ## 五、核心工作流
 
@@ -397,7 +421,49 @@ ADR 的三个门槛：**① 难以逆转** + **② 缺乏上下文会令人惊�
 - [DEEPENING.md](skills/engineering/codebase-design/DEEPENING.md) — 给定依赖如何加深集群
 - [DESIGN-IT-TWICE.md](skills/engineering/codebase-design/DESIGN-IT-TWICE.md) — 并行子代理探索多种接口设计
 
-### 6.5 `/writing-great-skills` — 技能编写参考
+### 6.5 `/prototype` — 一次性原型
+
+根据问题类型分两个分支：
+
+| 分支 | 触发问题 | 辅助文件 | 产出 |
+|------|---------|---------|------|
+| **Logic** | "这个状态模型/业务逻辑对不对？" | [LOGIC.md](skills/engineering/prototype/LOGIC.md) | 交互式终端 TUI：纯逻辑模块 + 轻量 TUI 外壳（每 tick 清屏重绘） |
+| **UI** | "这个界面应该长什么样？" | [UI.md](skills/engineering/prototype/UI.md) | 同一路由的 N 个激进不同的 UI 变体（`?variant=A/B/C` 切换 + 浮动底栏） |
+
+两种子形状：Sub-shape A（在现有页面上调整，优先）vs Sub-shape B（全新抛away路由，最后手段）。
+
+### 6.6 `/handoff` — 跨会话交接
+
+将当前对话压缩为 Markdown 文件保存到系统临时目录（非工作区），包含：
+- 对话摘要（不重复已有 artifact 如 PRD/ADR/commit 中的内容，用路径/URL 引用）
+- "建议技能" 部分（告诉下一个代理该调用哪些技能）
+- 脱敏（API key、密码等）
+- 支持 `argument-hint` 参数定制（"下一次会话用来做什么"）
+
+### 6.7 `/teach` — 多会话教学
+
+将当前目录作为有状态教学工作区，维护多种持久文件：
+
+| 文件/目录 | 说明 |
+|---------|------|
+| `MISSION.md` | 学习使命（为什么学这个主题） |
+| `./reference/*.html` | 参考文档（压缩的知识，可打印的速查表） |
+| `RESOURCES.md` | 高质量外部资源列表 |
+| `./learning-records/*.md` | 学习记录（类似 ADR，记录非显而易见的洞见） |
+| `./lessons/*.html` | 课程（自包含的 HTML，每个教一个紧密范围的东西） |
+| `./assets/*` | 可复用组件（样式表、测验 widget、模拟器——v1.0.1 引入的组件复用优先模式） |
+| `NOTES.md` | 用户偏好和临时笔记 |
+
+教学理念基于 Fluency vs Storage strength 的区分：流利度给人虚假的掌握感，长期存储才是真正目标。通过检索练习、间隔重复、交错练习来构建存储强度。
+
+### 6.8 `/improve-codebase-architecture` — 架构扫描
+
+3 步流程：
+1. **探索** — 用 Agent 工具（`subagent_type=Explore`）有机地走查代码库，标记浅模块和摩擦点
+2. **HTML 报告** — 写入 OS 临时目录的独立 HTML 文件（[HTML-REPORT.md](skills/engineering/improve-codebase-architecture/HTML-REPORT.md) 规范：Tailwind CDN + Mermaid CDN + 手绘 CSS/SVG）；每个候选含 before/after 可视化 + 推荐强度徽章
+3. **盘问循环** — 用户选一个后，调用 `/grilling` + `/domain-modeling` 深挖
+
+### 6.9 `/writing-great-skills` — 技能编写参考
 
 定义了技能写作的核心词汇：
 
@@ -409,6 +475,8 @@ ADR 的三个门槛：**① 难以逆转** + **② 缺乏上下文会令人惊�
 | **Leading words** | 压缩概念到模型预训练中已有的词（如 _tight_, _red_, _tracer bullet_） |
 | **Granularity** | 两种拆分：按调用（distinct leading word）或按序列（防 premature completion） |
 | **5 种失败模式** | premature completion, duplication, sediment, sprawl, no-op |
+
+**辅助文件**：[GLOSSARY.md](skills/productivity/writing-great-skills/GLOSSARY.md)（182 行，技能质量领域模型的完整定义，每个术语含 _Avoid_ 同义词列表）
 
 ## 七、两种发布形态
 
@@ -427,8 +495,9 @@ ADR 的三个门槛：**① 难以逆转** + **② 缺乏上下文会令人惊�
 | 包管理 | npm 10.9.4（`packageManager` 字段指定） |
 | 版本管理 | `@changesets/cli` ^2.30.0 + `@changesets/changelog-github` ^0.7.0 |
 | 当前版本 | package.json `1.0.1` / Qoder plugin `1.2.0` |
-| CI/CD | `.github/workflows/release.yml` |
-| 本地脚本 | `scripts/link-skills.sh`（符号链接）、`scripts/list-skills.sh`（列出技能） |
+| CI/CD | `.github/workflows/release.yml` — push 到 main 时触发，Node.js 22，用 `changesets/action@v1` 创建 **Version PR**（非直接发布），commit message `"chore: version skills"` |
+| Changeset 配置 | `access: "restricted"`、`baseBranch: "main"`、`commit: false` |
+| 本地脚本 | `scripts/link-skills.sh`（符号链接到 `~/.claude/skills`，排除 deprecated，内置 symlink-in-repo 防护）、`scripts/list-skills.sh`（`find` 所有 SKILL.md 并排序） |
 
 ## 九、关键约束规则（CLAUDE.md）
 
@@ -484,7 +553,40 @@ ask-matt（路由器 — 指向所有用户调用技能）
 |------|---------|
 | **1.0.0** | 初始发布。引入 `ask-matt` 路由器、`codebase-design`、`domain-modeling`；重命名 `diagnose` → `diagnosing-bugs`，`write-a-skill` → `writing-great-skills`；引入 User-invoked / Model-invoked 分类体系；新增 `resolving-merge-conflicts`；移除 `caveman` 和 `zoom-out`；`grilling` 暴露为 model-invoked 技能 |
 | **1.0.1** | `teach` 技能改为组件复用优先（从 `./assets/` 构建课程） |
+| **待发布** | `.changeset/triage-pull-requests.md` — 扩展 `triage` 技能以分流外部 PR（PR 视为附带代码的 Issue，走同一状态机；`setup-matt-pocock-skills` 新增 PRs-as-request-surface 开关） |
 
 ---
 
-> **总结**：这是一个设计严谨、层次分明的 AI 工程技能集 — 以"调用方式二分法"为核心架构轴（user-invoked 编排入口 / model-invoked 可复用纪律），以"四大失败模式"为设计驱动，通过三层领域模型维护机制（被动消费 / 主动构建 / 格式规范）保持共享语言的一致性，同时支持 Claude Code 和 Qoder 两种发布渠道。
+## 十四、技能辅助文件完整索引
+
+每个技能可包含私有辅助文件（通过相对链接引用），这些文件是技能的 disclosed reference：
+
+| 技能 | 辅助文件 | 用途 |
+|------|---------|------|
+| `triage` | `AGENT-BRIEF.md` | Agent Brief 写作规范（耐用性 > 精确性） |
+| `triage` | `OUT-OF-SCOPE.md` | `.out-of-scope/` 知识库工作方式 |
+| `diagnosing-bugs` | `scripts/hitl-loop.template.sh` | 人工介入的调试循环模板（step/capture 辅助函数） |
+| `domain-modeling` | `CONTEXT-FORMAT.md` | CONTEXT.md 格式规范（术语 + _Avoid_ + 惰性创建） |
+| `domain-modeling` | `ADR-FORMAT.md` | ADR 格式规范（极简 + 三门槛 + 顺序编号） |
+| `tdd` | `tests.md` | 好测试 vs 坏测试示例 |
+| `tdd` | `mocking.md` | Mock 使用指南 |
+| `tdd` | `refactoring.md` | 重构候选清单 |
+| `codebase-design` | `DEEPENING.md` | 依赖分类（in-process / local-substitutable / remote-owned）+ 测试策略 |
+| `codebase-design` | `DESIGN-IT-TWICE.md` | 并行子代理探索多种接口设计 |
+| `prototype` | `LOGIC.md` | 逻辑原型分支（终端 TUI + 纯逻辑模块） |
+| `prototype` | `UI.md` | UI 原型分支（多变体 + 浮动切换器） |
+| `improve-codebase-architecture` | `HTML-REPORT.md` | HTML 报告脚手架（Tailwind + Mermaid + 自定义 CSS/SVG） |
+| `writing-great-skills` | `GLOSSARY.md` | 技能质量领域模型完整定义（182 行） |
+| `teach` | `MISSION-FORMAT.md` | 学习使命格式 |
+| `teach` | `RESOURCES-FORMAT.md` | 资源列表格式 |
+| `teach` | `LEARNING-RECORD-FORMAT.md` | 学习记录格式 |
+| `teach` | `GLOSSARY-FORMAT.md` | 术语表格式 |
+| `setup-matt-pocock-skills` | `issue-tracker-github.md` | GitHub 种子模板 |
+| `setup-matt-pocock-skills` | `issue-tracker-gitlab.md` | GitLab 种子模板 |
+| `setup-matt-pocock-skills` | `issue-tracker-local.md` | 本地 Markdown 种子模板 |
+| `setup-matt-pocock-skills` | `triage-labels.md` | 标签映射种子模板 |
+| `setup-matt-pocock-skills` | `domain.md` | 领域文档布局种子模板 |
+
+---
+
+> **总结**：这是一个设计严谨、层次分明的 AI 工程技能集 — 以"调用方式二分法"为核心架构轴（user-invoked 编排入口 / model-invoked 可复用纪律），以"四大失败模式"为设计驱动，通过三层领域模型维护机制（被动消费 / 主动构建 / 格式规范）保持共享语言的一致性，以 ADR 记录硬/软依赖等架构决策，通过 22 个辅助文件承载各技能的 disclosed reference，同时支持 Claude Code 和 Qoder 两种发布渠道。
