@@ -1,0 +1,33 @@
+{
+  "name": "mattpocock-skills",
+  "displayName": "Matt Pocock Skills",
+  "version": "1.2.0",
+  "description": "Agent skills for real engineering — grilling, spec/ticket flows, TDD, code review, domain modelling and more.",
+  "descriptionZh": "真实工程化的AI代理技能集——质询访谈、规格/工单流程、TDD、代码审查、领域建模等",
+  "author": {
+    "name": "Matt Pocock",
+    "url": "https://www.aihero.dev"
+  },
+  "homepage": "https://www.aihero.dev/s/skills-newsletter",
+  "repository": "https://github.com/mattpocock/skills",
+  "license": "MIT",
+  "logo": "./assets/avatar.svg",
+  "keywords": [
+    "qoder-plugin",
+    "skill",
+    "engineering",
+    "tdd",
+    "code-review",
+    "grilling",
+    "domain-modeling"
+  ],
+  "category": "developer-tools",
+  "tags": [
+    "skill",
+    "engineering",
+    "productivity"
+  ],
+  "skills": "./skills/",
+  "marketplaceName": "qoder-bundler",
+  "defaultEnabled": true
+}
